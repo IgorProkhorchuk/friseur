@@ -3,13 +3,9 @@
 ## CI/CD and Environments
 - **Testing**: `infra/docker/testing/docker-compose.yml` spins up Postgres + the app (expects an image tag `friseur:test`). Ansible playbooks in `infra/ansible-playbooks/start-testing.yml` and `stop-testing.yml` start/stop the stack on host group `cutbyme`.
 - **Production-like**: `infra/docker/main/docker-compose.yml` is the reference for a two-service stack (Postgres + app). Build or supply an image before running (see [Setup guide](SETUP.md)).
-- **Typical pipeline** (recommended):
-  1) Run unit/integration tests: `./mvnw test`.
-  2) Build jar: `./mvnw clean package -DskipTests`.
-  3) Build image: `docker build -t <registry>/friseur:<tag> -f infra/docker/app/Dockerfile .`.
-  4) Push image to registry.
-  5) Deploy to testing via compose/Ansible; run smoke checks (`/actuator/health`).
-  6) Promote to production by updating the image tag in compose and redeploying.
+- **Current GitHub Actions pipeline**: pushes to `main` and `testing` run `mvn clean verify`, then run booking integration tests against an isolated PostgreSQL 16 service with Flyway enabled. The JAR, `.env`, Compose file and Dockerfile are uploaded over SSH.
+- **Production** (`main`): create a PostgreSQL backup, rebuild/start Compose, then independently compare the running `/app/app.jar` SHA-256 with the CI artifact. Docker exec commands in the SSH script must use `</dev/null` so they cannot consume the rest of the script.
+- **Testing**: artifact upload is automatic; starting the stack remains a manual action via Compose/Ansible. The workflow intentionally restarts only production.
 
 ## Required secrets / config
 - `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`
@@ -19,11 +15,21 @@
 - Optional: `LOGGING_FILE_NAME` if the default `/var/log/friseur/application.log` is not writable; ensure the host mount path exists (`/var/log/friseur-*` in compose files).
 - If using a registry: credentials for `docker login <registry>`.
 
-## How code goes from testing → production
-1. Merge to main triggers build/test and image push.
-2. Testing environment pulls the new image and runs `docker compose up -d` (Ansible helper available).
-3. After validation, update production compose to the same image tag and redeploy (`docker compose pull && docker compose up -d --remove-orphans`).
-4. Flyway runs automatically at app start; ensure DB backups exist before first-time deploys with schema changes.
+## Promoting changes to production
+1. Validate changes on `devel`/`testing` and merge to `main`.
+2. GitHub Actions tests, uploads, backs up PostgreSQL and rebuilds production from the uploaded JAR.
+3. Check both the deployment result and the `Verify deployed JAR` step. A successful upload alone does not update a running container.
+4. Flyway applies migrations at startup. `V2__unique_slot_times.sql` adds unique/non-null slot times and optimistic-lock versions, and converts blank phone numbers to NULL. It preserves bookings and deliberately fails if duplicate/null slot times already exist; resolve such data before deploying rather than deleting bookings automatically.
+
+## Apache reverse proxy (Friseur virtual hosts only)
+- Compose binds Friseur ports to loopback (`127.0.0.1:8080` and `127.0.0.1:8081`) and enables `SERVER_FORWARD_HEADERS_STRATEGY=native`. Direct JAR runs default to ignoring proxy headers.
+- Install `infra/apache/friseur-proxy-headers.conf` as `/etc/httpd/friseur-proxy-headers.conf` (outside `conf.d`). Include it **inside only** the `*:443` virtual hosts for `cut-by-me.de` and `testingpage.cut-by-me.de`:
+  ```apache
+  Include /etc/httpd/friseur-proxy-headers.conf
+  ```
+- Ensure `headers_module` is loaded. The include overwrites HTTPS scheme/port headers at the trusted proxy, so Spring keeps login redirects on HTTPS.
+- Back up those two virtual-host files, inspect the diff and run `sudo httpd -t` and `sudo httpd -S` before any graceful reload. Keep the global Apache settings and other virtual hosts unchanged. Afterward compare responses from the other hosted applications with the pre-change baseline.
+- Check that an anonymous request to `https://cut-by-me.de/user/appointments/dashboard` redirects to an **HTTPS** login URL. Staging may intentionally return 503 while its container is stopped.
 
 ## Manual server update (containerized)
 1. SSH to the host.

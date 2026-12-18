@@ -15,6 +15,11 @@
     <form class="auth-form-grid" th:action="@{/register}" method="post">
       <input type="hidden" name="_csrf" th:value="${_csrf.token}" />
 
+      <div class="registration-extra-field" aria-hidden="true">
+        <label for="website">Website (leave empty)</label>
+        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" />
+      </div>
+
       <div class="auth-input-group">
         <label for="username" th:text="#{register.label.username}">Username</label>
         <input class="auth-input" type="text" id="username" name="username" maxlength="255" required />

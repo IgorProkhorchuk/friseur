@@ -40,8 +40,14 @@ public class UserController {
             @RequestParam("email") String email,
             @RequestParam(value = "phone", required = false) String phone,
             @RequestParam("password") String password,
-            @RequestParam("confirmPassword") String confirmPassword
+            @RequestParam("confirmPassword") String confirmPassword,
+            @RequestParam(value = "website", defaultValue = "") String website
     ) {
+        // Match the normal response, but never create an account when the trap is filled.
+        if (!website.isEmpty()) {
+            logger.debug("Registration honeypot triggered");
+            return "redirect:/login?success=true";
+        }
         try {
             userService.registerUser(username, email, phone, password, confirmPassword);
             return "redirect:/login?success=true";

@@ -3,6 +3,8 @@ package de.friseur.friseur.controller;
 import de.friseur.friseur.config.SecurityConfig;
 import de.friseur.friseur.service.UserService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -15,6 +17,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -40,7 +44,8 @@ class UserControllerTest {
     void showRegistrationForm() throws Exception {
         mockMvc.perform(get("/register"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("register"));
+                .andExpect(view().name("register"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"website\" tabindex=\"-1\" autocomplete=\"off\"")));
     }
 
     @Test
@@ -54,6 +59,38 @@ class UserControllerTest {
                         .param("confirmPassword", "password"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login?success=true"));
+        verify(userService).registerUser("user", "user@example.com", "1234567890", "password", "password");
+    }
+
+    @Test
+    void registerUser_emptyHoneypotAllowsRegistration() throws Exception {
+        mockMvc.perform(post("/register")
+                        .with(csrf())
+                        .param("username", "user")
+                        .param("email", "user@example.com")
+                        .param("phone", "1234567890")
+                        .param("password", "password")
+                        .param("confirmPassword", "password")
+                        .param("website", ""))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?success=true"));
+        verify(userService).registerUser("user", "user@example.com", "1234567890", "password", "password");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://spam.example", " "})
+    void registerUser_filledHoneypotDoesNotCreateAnAccount(String website) throws Exception {
+        mockMvc.perform(post("/register")
+                        .with(csrf())
+                        .param("username", "user")
+                        .param("email", "user@example.com")
+                        .param("phone", "1234567890")
+                        .param("password", "password")
+                        .param("confirmPassword", "password")
+                        .param("website", website))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?success=true"));
+        verifyNoInteractions(userService);
     }
 
     @Test
