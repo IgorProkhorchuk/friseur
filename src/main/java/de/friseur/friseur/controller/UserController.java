@@ -38,7 +38,7 @@ public class UserController {
     public String registerUser(
             @RequestParam("username") String username,
             @RequestParam("email") String email,
-            @RequestParam("phone") String phone,
+            @RequestParam(value = "phone", required = false) String phone,
             @RequestParam("password") String password,
             @RequestParam("confirmPassword") String confirmPassword
     ) {

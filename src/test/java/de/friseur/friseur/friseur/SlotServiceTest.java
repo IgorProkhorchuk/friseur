@@ -79,16 +79,17 @@ class SlotServiceTest {
 
     @Test
     void reserveSlot_shouldReserveSlotSuccessfully() {
-        LocalDateTime timeSlot = LocalDateTime.of(2025, 1, 1, 9, 0);
+        LocalDateTime timeSlot = de.friseur.friseur.service.SalonTime.now().plusDays(1);
         int userId = 1;
         String clientName = "testuser";
         String serviceType = "Haircut";
         Slot slot = new Slot();
         slot.setTimeSlot(timeSlot);
+        slot.setSlotStatus(SlotStatus.AVAILABLE);
         User user = new User();
         user.setUserId(userId);
 
-        when(slotRepository.findByTimeSlot(timeSlot)).thenReturn(slot);
+        when(slotRepository.findByTimeSlotForUpdate(timeSlot)).thenReturn(Optional.of(slot));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(appointmentRepository.save(any(Appointment.class))).thenAnswer(i -> i.getArguments()[0]);
 
@@ -96,7 +97,6 @@ class SlotServiceTest {
 
         assertTrue(result);
         verify(slotRepository).save(slot);
-        verify(userRepository).save(user);
         verify(appointmentRepository).save(any(Appointment.class));
         assertEquals(SlotStatus.RESERVED, slot.getSlotStatus());
         assertNotNull(slot.getAppointment());
@@ -104,8 +104,8 @@ class SlotServiceTest {
 
     @Test
     void reserveSlot_shouldReturnFalse_whenSlotNotFound() {
-        LocalDateTime timeSlot = LocalDateTime.of(2025, 1, 1, 9, 0);
-        when(slotRepository.findByTimeSlot(timeSlot)).thenReturn(null);
+        LocalDateTime timeSlot = de.friseur.friseur.service.SalonTime.now().plusDays(1);
+        when(slotRepository.findByTimeSlotForUpdate(timeSlot)).thenReturn(Optional.empty());
 
         boolean result = slotService.reserveSlot(timeSlot, 1, "testuser", "Haircut");
 
@@ -114,16 +114,34 @@ class SlotServiceTest {
 
     @Test
     void reserveSlot_shouldReturnFalse_whenUserNotFound() {
-        LocalDateTime timeSlot = LocalDateTime.of(2025, 1, 1, 9, 0);
+        LocalDateTime timeSlot = de.friseur.friseur.service.SalonTime.now().plusDays(1);
         int userId = 1;
         Slot slot = new Slot();
         slot.setTimeSlot(timeSlot);
+        slot.setSlotStatus(SlotStatus.AVAILABLE);
 
-        when(slotRepository.findByTimeSlot(timeSlot)).thenReturn(slot);
+        when(slotRepository.findByTimeSlotForUpdate(timeSlot)).thenReturn(Optional.of(slot));
         when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
         boolean result = slotService.reserveSlot(timeSlot, userId, "testuser", "Haircut");
 
         assertFalse(result);
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = SlotStatus.class, names = "AVAILABLE", mode = org.junit.jupiter.params.provider.EnumSource.Mode.EXCLUDE)
+    void cannotReserveUnavailableSlot(SlotStatus status) {
+        LocalDateTime time = de.friseur.friseur.service.SalonTime.now().plusDays(1);
+        Slot slot = new Slot(time, status);
+        when(slotRepository.findByTimeSlotForUpdate(time)).thenReturn(Optional.of(slot));
+        assertFalse(slotService.reserveSlot(time, 1, "Client", "Haircut"));
+        org.mockito.Mockito.verifyNoInteractions(appointmentRepository, userRepository);
+    }
+
+    @Test
+    void cannotReservePastSlot() {
+        assertFalse(slotService.reserveSlot(de.friseur.friseur.service.SalonTime.now().minusMinutes(1),
+                1, "Client", "Haircut"));
+        org.mockito.Mockito.verifyNoInteractions(slotRepository, appointmentRepository, userRepository);
+    }
+
 }

@@ -10,6 +10,8 @@ public class Appointment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long appointmentId;
+    @Version
+    private long version;
 
     @ManyToOne(fetch = FetchType.LAZY) // Many appointments can belong to one user
     @JoinColumn(name = "user_id") // This will be the foreign key column in the 'appointment' table

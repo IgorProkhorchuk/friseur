@@ -27,6 +27,9 @@ class UserServiceTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @org.mockito.Spy
+    private jakarta.validation.Validator validator = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+
     @InjectMocks
     private UserService userService;
 
@@ -50,7 +53,7 @@ class UserServiceTest {
         boolean result = userService.registerUser("testuser", "test@test.com", "123456789", "password", "password");
 
         assertTrue(result);
-        verify(userRepository).save(any(User.class));
+        verify(userRepository).saveAndFlush(any(User.class));
     }
 
     @Test
@@ -94,4 +97,20 @@ class UserServiceTest {
 
         assertFalse(userService.loginUser("test@test.com", "password"));
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"'',client@example.com,password", "Client,invalid-email,password", "Client,client@example.com,short"})
+    void invalidRegistrationIsRejected(String name, String email, String password) {
+        assertThrows(IllegalArgumentException.class,
+                () -> userService.registerUser(name, email, null, password, password));
+        org.mockito.Mockito.verifyNoInteractions(userRepository, passwordEncoder);
+    }
+
+    @Test
+    void passwordLimitUsesUtf8Bytes() {
+        String password = "я".repeat(37);
+        assertThrows(IllegalArgumentException.class,
+                () -> userService.registerUser("Client", "client@example.com", null, password, password));
+        org.mockito.Mockito.verifyNoInteractions(userRepository, passwordEncoder);
+    }
+
 }

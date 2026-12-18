@@ -66,6 +66,7 @@ public class SecurityConfig {
                                 .requestMatchers("/css/**").permitAll()
                                 .requestMatchers("/js/**").permitAll()
                                 .requestMatchers("/images/**").permitAll()
+                                .requestMatchers("/fonts/**").permitAll()
                                 .anyRequest().authenticated()
                 )
                 .formLogin(form -> form

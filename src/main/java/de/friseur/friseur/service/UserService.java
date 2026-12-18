@@ -9,6 +9,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Set;
+import java.nio.charset.StandardCharsets;
+import jakarta.validation.Validator;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
@@ -18,10 +22,12 @@ public class UserService {
     private final UserRepository userRepository;
     @Autowired
     private final PasswordEncoder passwordEncoder;
+    private final Validator validator;
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, Validator validator) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.validator = validator;
     }
 
     public boolean existsByEmail(String email) {
@@ -30,7 +36,19 @@ public class UserService {
     public boolean existsByPhone(String phone) {
         return userRepository.findByPhone(phone).isPresent();
     }
+    @Transactional
     public boolean registerUser(String username, String email, String phone, String password, String confirmPassword) {
+        username = username == null ? null : username.trim();
+        email = email == null ? null : email.trim();
+        phone = phone == null || phone.isBlank() ? null : phone.trim();
+        var violations = validator.validate(new Registration(username, email, phone, password));
+        if (!violations.isEmpty()) {
+            throw new IllegalArgumentException(violations.stream()
+                    .map(violation -> violation.getMessage()).sorted().findFirst().orElseThrow());
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Password must be at most 72 UTF-8 bytes.");
+        }
         if (!password.equals(confirmPassword)) {
             logger.warn("User registration failed: passwords do not match for username {}", username);
             throw new IllegalArgumentException("Passwords do not match!");
@@ -52,7 +70,11 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(password));
         user.setRoles(Set.of("ROLE_USER"));
 
-        userRepository.save(user);
+        try {
+            userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            throw new IllegalArgumentException("An account with this email or phone already exists.", e);
+        }
         logger.info("User registered successfully: username {}: email: {}", username, email);
         return true;
     }

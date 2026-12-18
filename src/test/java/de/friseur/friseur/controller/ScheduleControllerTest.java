@@ -42,6 +42,9 @@ class ScheduleControllerTest {
     private ScheduleService scheduleService;
 
     @MockBean
+    private de.friseur.friseur.service.SlotService slotService;
+
+    @MockBean
     private SlotRepository slotRepository;
 
     @MockBean
@@ -106,7 +109,7 @@ class ScheduleControllerTest {
         Slot slot = new Slot();
         slot.setSlotId(1);
         slot.setSlotStatus(SlotStatus.AVAILABLE);
-        when(slotRepository.findById(1)).thenReturn(Optional.of(slot));
+        when(slotService.toggleSlot(1)).thenReturn(true);
 
         mockMvc.perform(post("/admin/slots/toggle/1").with(csrf()))
                 .andExpect(status().is3xxRedirection())

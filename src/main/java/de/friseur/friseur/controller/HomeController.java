@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestHeader;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -64,29 +65,34 @@ public class HomeController {
     }
 
     @GetMapping("/slots")
-    public String getAllAvailableSlots(Model model) {
+    public String getAllAvailableSlots(Model model,
+            @RequestHeader(value = "HX-Request", required = false) String hxRequest) {
         logger.info("Getting all available slots");
         List<LocalDate> availableDates = slotService.getAllAvailableDates();
         List<LocalDateTime> availableSlots = slotService.getAllAvailableSlots();
         model.addAttribute("dates", availableDates);  // Pass LocalDate list
         model.addAttribute("slots", availableSlots);  // Pass LocalDateTime list
-        return "slots";
+        return "true".equalsIgnoreCase(hxRequest) ? "slots :: mainContent" : "slots";
     }
 
     @PostMapping("/slots")
-    public String reserveSlot(@RequestParam("slot") @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime timeSlot, Model model) {
+    public String reserveSlot(@RequestParam("slot") @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime timeSlot,
+                              Model model,
+                              @RequestHeader(value = "HX-Request", required = false) String hxRequest) {
 
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         var user = repository.findByEmail(email).orElseThrow();
         int userID = user.getUserId();
 
         boolean savedSlot = slotService.reserveSlot(timeSlot, userID, user.getDisplayName(), "Haircut");
+        model.addAttribute("savedSlot", savedSlot);
         if (savedSlot) {
             model.addAttribute("message", "Slot reserved successfully");
         } else {
             model.addAttribute("message", "Slot reservation failed");
         }
-        return "fragments/confirmation";
+        return "true".equalsIgnoreCase(hxRequest)
+                ? "fragments/confirmation :: confirmation" : "fragments/confirmation";
     }
 
     private void displayUserName(Model model, Authentication authentication) {

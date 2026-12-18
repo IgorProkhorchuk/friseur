@@ -17,6 +17,7 @@
 
         <div class="card-panel" id="set-schedule" th:fragment="set-schedule">
             <form class="admin-form"
+                  th:action="@{/admin}" method="post"
                   hx-post="/admin"
                   hx-target="#set-schedule"
                   hx-swap="outerHTML">
