@@ -113,7 +113,8 @@ jobs:
 
             if [ -n "$(docker compose ps -q postgres 2>/dev/null)" ]; then
               echo "Creating PostgreSQL backup: $BACKUP_FILE"
-              docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$BACKUP_FILE"
+              # Keep Docker from consuming the remaining script passed to bash -s over SSH.
+              docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' </dev/null > "$BACKUP_FILE"
               test -s "$BACKUP_FILE"
               find "$BACKUP_DIR" -type f -name "*.dump" -mtime +30 -delete
             else
@@ -123,4 +124,32 @@ jobs:
             docker compose down || true
             docker compose up -d --build
             docker compose ps
+          EOF
+
+      - name: Verify deployed JAR
+        if: github.ref_name == 'main'
+        env:
+          TARGET_DIR: ${{ steps.envpick.outputs.TARGET_DIR }}
+        run: |
+          EXPECTED_JAR_SHA256=$(sha256sum target/friseur-0.9.jar)
+          EXPECTED_JAR_SHA256=${EXPECTED_JAR_SHA256%% *}
+          # A separate SSH call also catches a restart script that exits early with code 0.
+          ssh -i ~/.ssh/id_deploy "$SERVER_USER@$SERVER_IP" "TARGET='$TARGET_DIR' EXPECTED_JAR_SHA256='$EXPECTED_JAR_SHA256' bash -s" <<'EOF'
+            set -euo pipefail
+            cd "$TARGET"
+
+            if [ -z "$(docker compose ps --status running -q app)" ]; then
+              echo "Deployment failed: app container is not running." >&2
+              exit 1
+            fi
+
+            RUNNING_JAR_SHA256=$(docker compose exec -T app sha256sum /app/app.jar </dev/null)
+            RUNNING_JAR_SHA256=${RUNNING_JAR_SHA256%% *}
+            if [ "$RUNNING_JAR_SHA256" != "$EXPECTED_JAR_SHA256" ]; then
+              echo "Deployment failed: running JAR does not match the built artifact." >&2
+              echo "Expected: $EXPECTED_JAR_SHA256; running: $RUNNING_JAR_SHA256" >&2
+              exit 1
+            fi
+
+            echo "Verified deployed JAR: $RUNNING_JAR_SHA256"
           EOF
