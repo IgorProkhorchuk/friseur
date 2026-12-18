@@ -1,11 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <head th:replace="~{base :: head}"></head>
-    <title th:text="#{createSchedule.pageTitle}">Schedule</title>
-</head>
+<head th:replace="~{base :: head}"></head>
 <body>
 <main>
 <section th:fragment="schedule-editor">
@@ -39,7 +34,7 @@
                 </th:block>
             </ul>
 
-            <button type="submit" class="submit-button" hx-target="#save-schedule" hx-swap="outerHTML" th:text="#{createSchedule.button.save}">Save Selected Timeslots</button>
+            <button type="submit" class="submit-button" th:text="#{createSchedule.button.save}">Save Selected Timeslots</button>
         </form>
     </div>
 </section>

@@ -171,6 +171,22 @@ class SecurityConfigTest {
                 .andExpect(cookie().maxAge("remember-me", 0));
     }
 
+
+    @Test
+    void explicitFalseDoesNotEnableRememberMe() throws Exception {
+        mockMvc.perform(post("/login").with(csrf())
+                        .param("email", "user@example.com").param("password", "password")
+                        .param("_spring_security_remember_me", "false"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(cookie().doesNotExist("remember-me"));
+    }
+
+    @Test
+    void fontsArePublic() throws Exception {
+        mockMvc.perform(get("/fonts/friseur-serif/friseur-serif-regular.otf"))
+                .andExpect(status().isOk());
+    }
+
     @RestController
     public static class ProtectedController {
 

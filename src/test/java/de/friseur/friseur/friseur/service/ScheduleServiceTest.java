@@ -79,8 +79,8 @@ class ScheduleServiceTest {
     @Test
     void saveSelectedTimeslots_shouldSaveCorrectSlots() {
         List<String> selectedTimeslots = Arrays.asList(
-                "2025-01-01 09:00",
-                "2025-01-01 10:00"
+                de.friseur.friseur.service.SalonTime.now().plusDays(1).toLocalDate() + " 09:00",
+                de.friseur.friseur.service.SalonTime.now().plusDays(1).toLocalDate() + " 10:00"
         );
 
         scheduleService.saveSelectedTimeslots(selectedTimeslots);
@@ -90,9 +90,17 @@ class ScheduleServiceTest {
 
         List<Slot> savedSlots = captor.getValue();
         assertEquals(2, savedSlots.size());
-        assertEquals(LocalDateTime.of(2025, 1, 1, 9, 0), savedSlots.get(0).getTimeSlot());
+        assertEquals(de.friseur.friseur.service.SalonTime.now().plusDays(1).toLocalDate().atTime(9, 0), savedSlots.get(0).getTimeSlot());
         assertEquals(SlotStatus.AVAILABLE, savedSlots.get(0).getSlotStatus());
-        assertEquals(LocalDateTime.of(2025, 1, 1, 10, 0), savedSlots.get(1).getTimeSlot());
+        assertEquals(de.friseur.friseur.service.SalonTime.now().plusDays(1).toLocalDate().atTime(10, 0), savedSlots.get(1).getTimeSlot());
         assertEquals(SlotStatus.AVAILABLE, savedSlots.get(1).getSlotStatus());
     }
+    @Test
+    void reversedDateRangeIsRejected() {
+        Schedule schedule = new Schedule(LocalDate.now().plusDays(2), LocalDate.now().plusDays(1));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> scheduleService.saveSchedule(schedule));
+        org.mockito.Mockito.verifyNoInteractions(scheduleRepository);
+    }
+
 }

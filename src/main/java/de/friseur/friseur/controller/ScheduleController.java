@@ -6,6 +6,7 @@ import de.friseur.friseur.model.SlotStatus;
 import de.friseur.friseur.repository.ScheduleRepository;
 import de.friseur.friseur.repository.SlotRepository;
 import de.friseur.friseur.service.ScheduleService;
+import de.friseur.friseur.service.SlotService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +30,8 @@ public class ScheduleController {
 
     @Autowired
     SlotRepository slotRepository;
+    @Autowired
+    SlotService slotService;
 
     @GetMapping("/admin")
     public String admin() {
@@ -49,6 +52,10 @@ public class ScheduleController {
 
         if (schedule.getStartDate() == null || schedule.getEndDate() == null) {
             model.addAttribute("errorMessage", "Start and End Dates are required");
+            return isHx(hxRequest) ? "admin :: set-schedule" : "admin";
+        }
+        if (schedule.getEndDate().isBefore(schedule.getStartDate())) {
+            model.addAttribute("errorMessage", "End date must be on or after start date.");
             return isHx(hxRequest) ? "admin :: set-schedule" : "admin";
         }
 
@@ -86,15 +93,19 @@ public class ScheduleController {
                 return "redirect:/admin/schedule";
             }
 
-            scheduleService.saveSelectedTimeslots(selectedTimeslots);
+            int savedCount = scheduleService.saveSelectedTimeslots(selectedTimeslots);
             redirectAttributes.addFlashAttribute("successMessage",
-                    String.format("Successfully added %d new timeslots", selectedTimeslots.size()));
+                    String.format("Successfully added %d new timeslots", savedCount));
 
-            logger.info("Successfully saved {} new timeslots", selectedTimeslots.size());
+            logger.info("Successfully saved {} new timeslots", savedCount);
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+            return "redirect:/admin/schedule";
         } catch (Exception e) {
             logger.error("Error saving timeslots", e);
             redirectAttributes.addFlashAttribute("errorMessage",
-                    "Error saving timeslots: " + e.getMessage());
+                    "Unable to save timeslots. Please refresh the schedule and try again.");
+            return "redirect:/admin/schedule";
         }
 
         return "redirect:/success";
@@ -143,19 +154,11 @@ public class ScheduleController {
 
     @PostMapping("/admin/slots/toggle/{id}")
     public String toggleSlot(@PathVariable("id") Integer id, RedirectAttributes redirectAttributes) {
-        var slot = slotRepository.findById(id).orElse(null);
-        if (slot == null) {
+        if (!slotService.toggleSlot(id)) {
             redirectAttributes.addFlashAttribute("error", "Slot not found");
             return "redirect:/admin/slots/manage";
         }
 
-        if (slot.getSlotStatus() == SlotStatus.AVAILABLE) {
-            slot.setSlotStatus(SlotStatus.HIDDEN);
-        } else if (slot.getSlotStatus() == SlotStatus.HIDDEN) {
-            slot.setSlotStatus(SlotStatus.AVAILABLE);
-        }
-
-        slotRepository.save(slot);
         return "redirect:/admin/slots/manage";
     }
 

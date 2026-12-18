@@ -11,6 +11,7 @@ import de.friseur.friseur.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -35,7 +36,7 @@ public class SlotService {
     public List<LocalDateTime> getAllAvailableSlots() {
         try {
             logger.info("Getting all available slots");
-            LocalDateTime today = LocalDateTime.now();
+            LocalDateTime today = SalonTime.now();
             List<Slot> availableSlots = slotRepository.findAllAvailableSlots(today, SlotStatus.AVAILABLE);
 
             return availableSlots.stream()
@@ -51,7 +52,7 @@ public class SlotService {
     public List<LocalDate> getAllAvailableDates() {
         try {
             logger.info("Getting all available dates");
-            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime now = SalonTime.now();
             List<Slot> availableSlots = slotRepository.findAllAvailableSlots(now, SlotStatus.AVAILABLE);
 
             return availableSlots.stream()
@@ -66,45 +67,58 @@ public class SlotService {
         }
     }
 
+    @Transactional
     public boolean reserveSlot(LocalDateTime timeSlot, int userId, String clientName, String serviceType) {
-        try {
-            logger.info("Reserving slot at {}", timeSlot);
-            Slot slot = slotRepository.findByTimeSlot(timeSlot);
-            if (slot == null) {
-                logger.warn("Slot not found at {}", timeSlot);
-                return false;
-            }
-
-            // Fetch the User entity
-            User user = userRepository.findById(userId)
-                                       .orElseThrow(() -> new RuntimeException("User not found with ID: " + userId));
-
-            // 1. Create a new Appointment
-            Appointment newAppointment = new Appointment();
-            newAppointment.setUser(user); // Set the User object
-            newAppointment.setClientName(clientName);
-            newAppointment.setServiceType(serviceType);
-            newAppointment.setCreatedAt(LocalDateTime.now());
-            newAppointment.setAppointmentStatus(AppointmentStatus.UPCOMING);
-            newAppointment.setSlot(slot);
-
-            // 2. Save the Appointment to get the generated ID
-            newAppointment = appointmentRepository.save(newAppointment);
-
-            // 3. Add the new appointment to the user's appointments set
-            user.getAppointment().add(newAppointment);
-            userRepository.save(user); // Save the user to update the relationship
-
-            // 4. Update the Slot with the new Appointment
-            slot.setSlotStatus(SlotStatus.RESERVED);
-            slot.setAppointment(newAppointment);
-            slotRepository.save(slot);
-
-            logger.info("Slot at {} reserved and appointment created with ID {}", timeSlot, newAppointment.getAppointmentId());
-            return true;
-        } catch (Exception e) {
-            logger.error("Error while reserving slot at {}", timeSlot, e);
+        if (timeSlot == null || !timeSlot.isAfter(SalonTime.now())) {
             return false;
         }
+        logger.info("Reserving slot at {}", timeSlot);
+        Slot slot = slotRepository.findByTimeSlotForUpdate(timeSlot).orElse(null);
+        // Recheck after taking the lock: another booking or admin action may have won.
+        if (slot == null || slot.getSlotStatus() != SlotStatus.AVAILABLE
+                || slot.getAppointment() != null || !timeSlot.isAfter(SalonTime.now())) {
+            logger.warn("Slot is no longer available at {}", timeSlot);
+            return false;
+        }
+
+        // Fetch the User entity
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null) {
+            return false;
+        }
+
+        // 1. Create a new Appointment
+        Appointment newAppointment = new Appointment();
+        newAppointment.setUser(user); // Set the User object
+        newAppointment.setClientName(clientName);
+        newAppointment.setServiceType(serviceType);
+        newAppointment.setCreatedAt(SalonTime.now());
+        newAppointment.setAppointmentStatus(AppointmentStatus.UPCOMING);
+        newAppointment.setSlot(slot);
+
+        // 2. Save the Appointment to get the generated ID
+        newAppointment = appointmentRepository.save(newAppointment);
+
+        // Appointment.user owns the user relationship; update the slot in the same transaction.
+        slot.setSlotStatus(SlotStatus.RESERVED);
+        slot.setAppointment(newAppointment);
+        slotRepository.save(slot);
+
+        logger.info("Slot at {} reserved and appointment created with ID {}", timeSlot, newAppointment.getAppointmentId());
+        return true;
+    }
+
+    @Transactional
+    public boolean toggleSlot(Integer id) {
+        Slot slot = slotRepository.findByIdForUpdate(id).orElse(null);
+        if (slot == null) {
+            return false;
+        }
+        if (slot.getSlotStatus() == SlotStatus.AVAILABLE) {
+            slot.setSlotStatus(SlotStatus.HIDDEN);
+        } else if (slot.getSlotStatus() == SlotStatus.HIDDEN) {
+            slot.setSlotStatus(SlotStatus.AVAILABLE);
+        }
+        return true;
     }
 }

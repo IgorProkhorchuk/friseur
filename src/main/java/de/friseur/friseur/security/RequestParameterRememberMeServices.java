@@ -7,7 +7,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.rememberme.TokenBasedRememberMeServices;
-import org.springframework.util.StringUtils;
 
 public class RequestParameterRememberMeServices extends TokenBasedRememberMeServices {
 
@@ -21,7 +20,7 @@ public class RequestParameterRememberMeServices extends TokenBasedRememberMeServ
     @Override
     public void loginSuccess(HttpServletRequest request, HttpServletResponse response,
                              Authentication successfulAuthentication) {
-        if (StringUtils.hasText(request.getParameter(REMEMBER_ME_PARAMETER))) {
+        if (rememberMeRequested(request, REMEMBER_ME_PARAMETER)) {
             UserDetails userDetails = getUserDetailsService().loadUserByUsername(successfulAuthentication.getName());
             Authentication rememberMeAuthentication = UsernamePasswordAuthenticationToken.authenticated(
                     userDetails,

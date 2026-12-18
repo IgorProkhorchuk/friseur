@@ -10,7 +10,9 @@ public class Slot {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int slotId;
-    /* would be cood to add @UniqueConstraint to timeSlot and handle DataIntegrityViolationException, will be done in first refactor */
+    @Version
+    private long version;
+    @Column(nullable = false, unique = true)
     private LocalDateTime timeSlot; 
     @Enumerated(EnumType.STRING)
     private SlotStatus slotStatus;

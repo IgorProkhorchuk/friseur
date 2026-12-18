@@ -3,22 +3,21 @@
 <head th:replace="~{base :: head}"></head>
 <body>
 <header th:replace="~{base :: header}"></header>
-    
-</html>
-<div class="confirmation-wrapper" xmlns:th="http://www.w3.org/1999/xhtml">
+<div id="confirmation" class="confirmation-wrapper" th:fragment="confirmation" role="status">
     <article class="confirmation-card">
-        <div class="confirmation-icon" aria-hidden="true">✓</div>
+        <div class="confirmation-icon" aria-hidden="true" th:text="${savedSlot} ? '✓' : '!'">✓</div>
         <div class="confirmation-copy">
-            <p class="confirmation-title" th:text="${message} ?: #{confirmation.message.default}">Slot reserved successfully</p>
-            <p class="confirmation-note" th:text="#{confirmation.note}">Wir leiten Sie gleich zu Ihrem Dashboard weiter.</p>
+            <p class="confirmation-title" th:text="${message}">Booking result</p>
+            <p class="confirmation-note" th:if="${savedSlot}" th:text="#{confirmation.note}">Redirecting to your dashboard.</p>
+            <a th:unless="${savedSlot}" th:href="@{/slots}" th:text="#{book.button.back}">Back</a>
         </div>
     </article>
+    <script th:if="${savedSlot}">
+        window.setTimeout(function redirectToDashboard() {
+            window.location.href = "/user/appointments/dashboard";
+        }, 3000);
+    </script>
 </div>
-<script>
-    window.setTimeout(function redirectToDashboard() {
-        window.location.href = "/user/appointments/dashboard";
-    }, 3000);
-</script>
-</body>
 <footer th:replace="~{base :: footer}"></footer>
+</body>
 </html>

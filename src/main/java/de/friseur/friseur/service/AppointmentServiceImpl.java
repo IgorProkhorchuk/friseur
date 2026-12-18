@@ -32,7 +32,7 @@ public class AppointmentServiceImpl implements AppointmentService {
     public List<Appointment> getUpcomingAppointmentsForUser(String email) {
         log.info("Fetching upcoming appointments for user with email: {}", email);
         return appointmentRepository.findByUser_EmailAndAppointmentStatusAndSlot_TimeSlotAfterOrderBySlot_TimeSlotAsc(
-                email, AppointmentStatus.UPCOMING, LocalDateTime.now());
+                email, AppointmentStatus.UPCOMING, SalonTime.now());
     }
 
     @Override
@@ -62,12 +62,12 @@ public class AppointmentServiceImpl implements AppointmentService {
         }
 
         // Business rule: Cannot cancel if appointment's slot time is in the past or too soon (e.g., within 24 hours)
-        if (appointment.getSlot() != null && appointment.getSlot().getTimeSlot().isBefore(LocalDateTime.now())) {
+        if (appointment.getSlot() != null && appointment.getSlot().getTimeSlot().isBefore(SalonTime.now())) {
             log.warn("Attempt to cancel past appointment {} for user {}", appointmentId, email);
             throw new IllegalStateException("Cannot cancel an appointment whose time has already passed.");
         }
         // Example: Add a rule for cancellation window (e.g., 24 hours before)
-        // if (appointment.getSlot() != null && appointment.getSlot().getTimeSlot().isBefore(LocalDateTime.now().plusHours(24))) {
+        // if (appointment.getSlot() != null && appointment.getSlot().getTimeSlot().isBefore(SalonTime.now().plusHours(24))) {
         //     log.warn("Attempt to cancel appointment {} for user {} too close to scheduled time {}", appointmentId, email, appointment.getSlot().getTimeSlot());
         //     throw new IllegalStateException("Appointments cannot be cancelled less than 24 hours in advance.");
         // }

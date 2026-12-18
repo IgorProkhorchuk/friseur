@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -65,14 +66,25 @@ public class ScheduleService {
         return timeslots;
     }
 
-    public void saveSelectedTimeslots(List<String> selectedTimeslots) {
+    @Transactional
+    public int saveSelectedTimeslots(List<String> selectedTimeslots) {
+        if (selectedTimeslots == null || selectedTimeslots.isEmpty()) {
+            throw new IllegalArgumentException("Please select at least one timeslot.");
+        }
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
         // Create and save new slots
         List<Slot> newSlots = selectedTimeslots.stream()
-                .map(timeSlotStr -> {
+                .map(timeSlotStr -> LocalDateTime.parse(timeSlotStr, formatter))
+                .distinct()
+                .sorted()
+                .filter(timeSlot -> !slotRepository.existsByTimeSlot(timeSlot))
+                .map(timeSlot -> {
+                    if (!timeSlot.isAfter(SalonTime.now())) {
+                        throw new IllegalArgumentException("Timeslots must be in the future.");
+                    }
                     Slot slot = new Slot();
-                    slot.setTimeSlot(LocalDateTime.parse(timeSlotStr, formatter));
+                    slot.setTimeSlot(timeSlot);
                     slot.setSlotStatus(SlotStatus.AVAILABLE);
                     slot.setAppointment(null);
                     return slot;
@@ -80,18 +92,21 @@ public class ScheduleService {
                 .collect(Collectors.toList());
 
         slotRepository.saveAll(newSlots);
+        return newSlots.size();
     }
 
     public boolean saveSchedule(Schedule schedule) {
+        if (schedule.getStartDate() == null || schedule.getEndDate() == null
+                || schedule.getEndDate().isBefore(schedule.getStartDate())) {
+            throw new IllegalArgumentException("End date must be on or after start date.");
+        }
         List<Schedule> overlappingSchedules = scheduleRepository.findOverlappingSchedules(
                 schedule.getStartDate(), schedule.getEndDate());
-                if (overlappingSchedules.isEmpty()) {
+        if (overlappingSchedules.isEmpty()) {
             scheduleRepository.save(schedule);
             return true;
-        } else {
-            logger.warn("Cannot save schedule. Overlapping schedules found: {}", overlappingSchedules);
-            return false;
+        }
+        logger.warn("Cannot save schedule. Overlapping schedules found: {}", overlappingSchedules);
+        return false;
     }
 }
-}
-

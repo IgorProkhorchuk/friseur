@@ -156,4 +156,30 @@ class HomeControllerTest {
                 .andExpect(view().name("fragments/confirmation"))
                 .andExpect(model().attribute("message", "Slot reservation failed"));
     }
+    @Test
+    void htmxSlotListReturnsOnlyTheFragment() throws Exception {
+        when(slotService.getAllAvailableDates()).thenReturn(List.of());
+        when(slotService.getAllAvailableSlots()).thenReturn(List.of());
+        mockMvc.perform(get("/slots").header("HX-Request", "true"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("slots :: mainContent"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("<head"))));
+    }
+
+    @Test
+    @WithMockUser(username = "testuser@example.com", roles = "USER")
+    void failedHtmxBookingDoesNotRedirectOrShowSuccess() throws Exception {
+        User user = new User();
+        user.setUsername("Client");
+        when(userRepository.findByEmail("testuser@example.com")).thenReturn(Optional.of(user));
+        when(slotService.reserveSlot(any(LocalDateTime.class), any(Integer.class), anyString(), anyString())).thenReturn(false);
+        mockMvc.perform(post("/slots").with(csrf()).header("HX-Request", "true")
+                        .param("slot", "2030-01-01 10:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("fragments/confirmation :: confirmation"))
+                .andExpect(model().attribute("savedSlot", false))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("setTimeout"))))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"confirmation\"")));
+    }
+
 }
